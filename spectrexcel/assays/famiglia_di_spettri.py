@@ -105,6 +105,8 @@ def export_spectrum_family(
         )
         chart.set_size({"x_scale": 2, "y_scale": 2})
         chart.set_legend({"none": True})
+        chart.set_chartarea({"border": {"none": True}})
+        chart.set_plotarea({"border": {"color": "gray", "width": 0.75}})
         chart.set_style(5)
         sheet.insert_chart(4, 4, chart=chart)
 

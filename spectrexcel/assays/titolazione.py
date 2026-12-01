@@ -129,6 +129,8 @@ def export_binding(
         )
         chart.set_size({"x_scale": 1.5, "y_scale": 1.5})
         chart.set_legend({"position": "none"})
+        chart.set_chartarea({"border": {"none": True}})
+        chart.set_plotarea({"border": {"color": "gray", "width": 0.75}})
         chart.set_style(5)
         sheet.insert_chart(len(dataframe) + 2, 1, chart=chart)
 

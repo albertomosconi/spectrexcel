@@ -157,6 +157,8 @@ def export_kinetics(
         chart.set_legend(
             {"position": "bottom", "font": {"color": "gray", "size": 9}}
         )
+        chart.set_chartarea({"border": {"none": True}})
+        chart.set_plotarea({"border": {"color": "gray", "width": 0.75}})
         chart.set_style(5)
         sheet.insert_chart(4, chart_column, chart=chart)
 
