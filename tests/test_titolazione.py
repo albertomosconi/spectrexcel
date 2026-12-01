@@ -5,7 +5,7 @@ from zipfile import ZipFile
 import pandas as pd
 import pytest
 
-from tests.xml_helpers import required_text
+from tests.xml_helpers import chart_xml, required_text, worksheet_xml
 
 from spectrexcel.assays.parsing import parse_sd_file, parse_txt_file
 from spectrexcel.assays.titolazione import (
@@ -112,7 +112,7 @@ def test_binding_export_keeps_missing_text_absorbance_as_blank_cell(tmp_path):
 
     ns = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
     with ZipFile(output) as workbook:
-        sheet = ElementTree.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
+        sheet = ElementTree.fromstring(worksheet_xml(workbook, "data"))
     assert float(required_text(sheet, ".//s:c[@r='C2']/s:v", ns)) == 0.6
     assert float(required_text(sheet, ".//s:c[@r='B3']/s:v", ns)) == 0.7
     assert sheet.find(".//s:c[@r='C3']/s:v", ns) is None
@@ -135,7 +135,7 @@ def test_binding_export_preserves_generated_sd_labels_and_all_absorbances(tmp_pa
 
     ns = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
     with ZipFile(output) as workbook:
-        sheet = ElementTree.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
+        sheet = ElementTree.fromstring(worksheet_xml(workbook, "data"))
     assert [int(required_text(sheet, f".//s:c[@r='A{row}']/s:v", ns))
             for row in (2, 3)] == [1, 2]
     for row, expected in [(2, 0.25), (3, 0.5)]:
@@ -183,8 +183,8 @@ def test_binding_chart_ranges_end_at_last_wavelength_column(tmp_path):
     ns = {"c": "http://schemas.openxmlformats.org/drawingml/2006/chart"}
     with ZipFile(output) as workbook:
         charts = {
-            sheet: ElementTree.fromstring(workbook.read(f"xl/charts/chart{number}.xml"))
-            for number, sheet in ((1, "data"), (2, "raw"))
+            sheet: ElementTree.fromstring(chart_xml(workbook, sheet))
+            for sheet in ("data", "raw")
         }
     for sheet, chart in charts.items():
         assert [node.text for node in chart.findall(".//c:f", ns)] == [

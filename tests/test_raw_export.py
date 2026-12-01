@@ -9,7 +9,7 @@ from spectrexcel.assays.cinetiche import export_kinetics
 from spectrexcel.assays.export_info import SourceInfo
 from spectrexcel.assays.famiglia_di_spettri import export_spectrum_family
 from spectrexcel.assays.titolazione import export_binding
-from tests.xml_helpers import required_attribute, required_text
+from tests.xml_helpers import chart_xml, required_attribute, required_text, worksheet_xml
 
 
 NS = {
@@ -46,16 +46,19 @@ def cell_values(sheet, refs):
 
 @pytest.mark.parametrize("assay", ["binding", "spectra", "kinetics"])
 @pytest.mark.parametrize("info", [False, True])
-def test_corrected_export_preserves_raw_values_and_chart_in_second_sheet(tmp_path, assay, info):
+def test_corrected_export_preserves_raw_values_and_chart_in_raw_sheet(tmp_path, assay, info):
     path = tmp_path / "export.xlsx"
     export(assay, path, info=info)
 
     with ZipFile(path) as archive:
         workbook = ET.fromstring(archive.read("xl/workbook.xml"))
         names = [sheet.get("name") for sheet in workbook.findall("s:sheets/s:sheet", NS)]
-        assert names == ["data", "raw"] + (["info"] if info else [])
-        raw = ET.fromstring(archive.read("xl/worksheets/sheet2.xml"))
-        data = ET.fromstring(archive.read("xl/worksheets/sheet1.xml"))
+        assert names == ["raw", "data"] + (["info"] if info else [])
+        # Raw sits left of data, but the workbook still opens on the data tab.
+        active = int(workbook.find("s:bookViews/s:workbookView", NS).get("activeTab", "0"))
+        assert names[active] == "data"
+        raw = ET.fromstring(worksheet_xml(archive, "raw"))
+        data = ET.fromstring(worksheet_xml(archive, "data"))
         if assay == "binding":
             refs, values = ["B2", "C2", "B3", "C3"], [3.0, 0.25, -0.5, 0.1]
             corrected = [2.75, 0.0, -0.6, 0.0]
@@ -68,7 +71,7 @@ def test_corrected_export_preserves_raw_values_and_chart_in_second_sheet(tmp_pat
         assert cell_values(raw, refs) == pytest.approx(values)
         assert cell_values(data, refs) == pytest.approx(corrected)
         assert raw.find("s:drawing", NS) is not None
-        chart = ET.fromstring(archive.read("xl/charts/chart2.xml"))
+        chart = ET.fromstring(chart_xml(archive, "raw"))
         formulas = [element.text for element in chart.findall(".//c:f", NS)]
         assert formulas and all(formula is not None and formula.startswith("raw!") for formula in formulas)
         # Raw values exceed configured corrected-chart range; none should be clipped.
@@ -96,11 +99,11 @@ def test_raw_kinetics_preserves_independent_time_grids(tmp_path):
     path = tmp_path / "kinetics.xlsx"
     export("kinetics", path, different_times=True)
     with ZipFile(path) as archive:
-        raw = ET.fromstring(archive.read("xl/worksheets/sheet2.xml"))
+        raw = ET.fromstring(worksheet_xml(archive, "raw"))
         assert cell_values(raw, ["A3", "A4", "B3", "B4", "C3", "C4", "C5", "D3", "D4", "D5"]) == [
             0, 10, 3.0, -0.5, 0, 13, 21, 1.5, 2.0, 2.5,
         ]
-        chart = ET.fromstring(archive.read("xl/charts/chart2.xml"))
+        chart = ET.fromstring(chart_xml(archive, "raw"))
         assert [node.text for node in chart.findall(".//c:xVal/c:numRef/c:f", NS)] == [
             "raw!$A$3:$A$4", "raw!$C$3:$C$5",
         ]

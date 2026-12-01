@@ -12,7 +12,7 @@ from spectrexcel.assays.famiglia_di_spettri import (
 )
 from spectrexcel.assays.titolazione import BindingTitolazione, export_binding
 from spectrexcel.dpi import DisplayScale
-from tests.xml_helpers import required_attribute, required_text
+from tests.xml_helpers import chart_xml, required_attribute, required_text, worksheet_xml
 
 
 def spectra(assay, text_columns=False):
@@ -36,7 +36,7 @@ def export(assay, dataframe, path, **kwargs):
 def workbook_values(path, references):
     ns = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
     with ZipFile(path) as workbook:
-        sheet = ElementTree.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
+        sheet = ElementTree.fromstring(worksheet_xml(workbook, "data"))
     return [float(required_text(sheet, f".//s:c[@r='{ref}']/s:v", ns)) for ref in references]
 
 
@@ -181,7 +181,7 @@ def test_corrected_family_chart_shows_negative_and_flat_spectra(
     export_spectrum_family(dataframe, Path("input.KD"), path, correction_wavelength=800)
     ns = {"c": "http://schemas.openxmlformats.org/drawingml/2006/chart"}
     with ZipFile(path) as workbook:
-        chart = ElementTree.fromstring(workbook.read("xl/charts/chart1.xml"))
+        chart = ElementTree.fromstring(chart_xml(workbook, "data"))
     axis = next(axis for axis in chart.findall(".//c:valAx", ns)
                 if required_attribute(axis.find("c:axPos", ns), "val") == "l")
     bounds = tuple(float(required_attribute(axis.find(f"c:scaling/c:{name}", ns), "val"))

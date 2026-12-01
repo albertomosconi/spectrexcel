@@ -15,7 +15,7 @@ from spectrexcel.assays.famiglia_di_spettri import FamigliaDiSpettri, export_spe
 from spectrexcel.assays.titolazione import BindingTitolazione, export_binding
 from spectrexcel.dpi import DisplayScale
 from spectrexcel.assays.parsing import ParseError
-from tests.xml_helpers import required_attribute, required_text
+from tests.xml_helpers import chart_xml, required_attribute, required_text, worksheet_xml
 
 
 NS = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
@@ -32,14 +32,14 @@ def read_workbook(path):
         )
         rows = []
         if "info" in names:
-            sheet = ET.fromstring(archive.read(f"xl/worksheets/sheet{names.index('info') + 1}.xml"))
+            sheet = ET.fromstring(worksheet_xml(archive, "info"))
             for row in sheet.findall("s:sheetData/s:row", NS):
                 values = []
                 for cell in row.findall("s:c", NS):
                     value = required_text(cell, "s:v", NS)
                     values.append(strings[int(value)] if cell.get("t") == "s" else value)
                 rows.append(values)
-        return names, rows, archive.read("xl/worksheets/sheet1.xml"), archive.read("xl/charts/chart1.xml")
+        return names, rows, worksheet_xml(archive, "data"), chart_xml(archive, "data")
 
 
 def export(assay, output, **kwargs):
@@ -64,8 +64,8 @@ def test_info_is_opt_in_and_preserves_data_and_chart(tmp_path, assay, cls):
 
     plain_names, plain_rows, plain_data, plain_chart = read_workbook(plain)
     names, rows, data, chart = read_workbook(detailed)
-    assert plain_names == ["data", "raw"] and not plain_rows
-    assert names == ["data", "raw", "info"]
+    assert plain_names == ["raw", "data"] and not plain_rows
+    assert names == ["raw", "data", "info"]
     assert data == plain_data and chart == plain_chart
     entries = {row[0]: row[1] for row in rows if len(row) == 2}
     assert entries["SpectrExcel version"] == version("spectrexcel")
@@ -73,7 +73,7 @@ def test_info_is_opt_in_and_preserves_data_and_chart(tmp_path, assay, cls):
     assert entries["Correction wavelength (nm)"] == "800"
     assert ["Source file", source.filename, source.sha256] in rows
     with ZipFile(detailed) as archive:
-        info = ET.fromstring(archive.read("xl/worksheets/sheet3.xml"))
+        info = ET.fromstring(worksheet_xml(archive, "info"))
         assert not info.findall(".//s:f", NS)
         assert info.find("s:hyperlinks", NS) is None
     assert any("subtract" in " ".join(row).lower() for row in rows)
@@ -150,7 +150,7 @@ def test_info_tables_have_bold_headers_and_blank_row_separators(tmp_path, assay,
     export(assay, output, info_sources=(SourceInfo("input.KD", "abc"),))
     with ZipFile(output) as archive:
         strings = ["".join(item.itertext()) for item in ET.fromstring(archive.read("xl/sharedStrings.xml"))]
-        sheet = ET.fromstring(archive.read("xl/worksheets/sheet3.xml"))
+        sheet = ET.fromstring(worksheet_xml(archive, "info"))
         styles = ET.fromstring(archive.read("xl/styles.xml"))
     fonts = styles.find("s:fonts", NS)
     cell_formats = styles.find("s:cellXfs", NS)
@@ -309,7 +309,7 @@ def test_info_contents_follow_app_language_without_translating_sources(tmp_path,
         source = SourceInfo("Settings", "abc123")
         export(assay, output, info_sources=(source,))
         names, rows, data, chart = read_workbook(output)
-        assert names == ["data", "raw", "info"]
+        assert names == ["raw", "data", "info"]
         assert ["Fonti", "Nome file", "SHA-256"] in rows
         assert ["Impostazioni", "Valore"] in rows
         assert ["Elaborazione", "Passaggio"] in rows

@@ -110,10 +110,11 @@ def export_spectrum_family(
 
     with pd.ExcelWriter(output_path, engine="xlsxwriter") as writer:
         workbook: Workbook = writer.book
-        write_sheet(writer, "data", dataframe, y_min, y_max)
         if correction_wavelength is not None:
             raw_y_min, raw_y_max = spectrum_family_y_limits(raw_dataframe, True)
             write_sheet(writer, "raw", raw_dataframe, raw_y_min, raw_y_max)
+        write_sheet(writer, "data", dataframe, y_min, y_max)
+        workbook.get_worksheet_by_name("data").activate()
         if info_sources is not None:
             write_info_sheet(
                 workbook, "spectrum family", info_sources,

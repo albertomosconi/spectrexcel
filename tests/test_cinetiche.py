@@ -8,7 +8,7 @@ import pytest
 
 from spectrexcel.assays.cinetiche import Cinetiche, export_kinetics
 from spectrexcel.dpi import DisplayScale
-from tests.xml_helpers import required_attribute, required_text
+from tests.xml_helpers import chart_xml, drawing_xml, required_attribute, required_text, worksheet_xml
 
 
 @pytest.mark.parametrize(
@@ -118,8 +118,8 @@ def test_export_kinetics_preserves_dataset_and_chart_order(tmp_path):
     with ZipFile(output_path) as workbook:
         shared_strings = ElementTree.fromstring(workbook.read("xl/sharedStrings.xml"))
         strings = ["".join(item.itertext()) for item in shared_strings]
-        sheet = ElementTree.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
-        chart = ElementTree.fromstring(workbook.read("xl/charts/chart1.xml"))
+        sheet = ElementTree.fromstring(worksheet_xml(workbook, "data"))
+        chart = ElementTree.fromstring(chart_xml(workbook, "data"))
 
     def cell_string(reference: str) -> str:
         cell = sheet.find(f".//s:c[@r='{reference}']", spreadsheet_ns)
@@ -169,8 +169,8 @@ def test_export_kinetics_zeroes_time_axis(tmp_path):
         "c": "http://schemas.openxmlformats.org/drawingml/2006/chart",
     }
     with ZipFile(output_path) as workbook:
-        sheet = ElementTree.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
-        chart = ElementTree.fromstring(workbook.read("xl/charts/chart1.xml"))
+        sheet = ElementTree.fromstring(worksheet_xml(workbook, "data"))
+        chart = ElementTree.fromstring(chart_xml(workbook, "data"))
 
     def cell_number(reference: str) -> float:
         cell = sheet.find(f".//s:c[@r='{reference}']", spreadsheet_ns)
@@ -218,7 +218,7 @@ def test_export_kinetics_preserves_missing_absorbance_as_blank_cell(tmp_path, di
 
     ns = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
     with ZipFile(output) as workbook:
-        sheet = ElementTree.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
+        sheet = ElementTree.fromstring(worksheet_xml(workbook, "data"))
     assert float(required_text(sheet, ".//s:c[@r='B3']/s:v", ns)) == pytest.approx(0.1)
     assert sheet.find(".//s:c[@r='B4']/s:v", ns) is None
     assert float(required_text(sheet, ".//s:c[@r='B5']/s:v", ns)) == pytest.approx(0.3)
@@ -247,10 +247,10 @@ def test_export_kinetics_preserves_each_files_time_grid(
     ns = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
     chart_ns = {"c": "http://schemas.openxmlformats.org/drawingml/2006/chart"}
     with ZipFile(output) as workbook:
-        sheet = ElementTree.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
-        chart = ElementTree.fromstring(workbook.read("xl/charts/chart1.xml"))
+        sheet = ElementTree.fromstring(worksheet_xml(workbook, "data"))
+        chart = ElementTree.fromstring(chart_xml(workbook, "data"))
         shared_strings = ElementTree.fromstring(workbook.read("xl/sharedStrings.xml"))
-        drawing = ElementTree.fromstring(workbook.read("xl/drawings/drawing1.xml"))
+        drawing = ElementTree.fromstring(drawing_xml(workbook, "data"))
     strings = ["".join(item.itertext()) for item in shared_strings]
 
     def numbers(column, count):
@@ -355,7 +355,7 @@ def test_kinetics_preview_zeroes_matching_relative_grids_and_preserves_trace_ord
     assert spec.y_limits == (0.0, 0.75)
     ns = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
     with ZipFile(output) as workbook:
-        sheet = ElementTree.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
+        sheet = ElementTree.fromstring(worksheet_xml(workbook, "data"))
     for column, series in zip(value_columns, spec.series):
         actual = [float(required_text(sheet, f".//s:c[@r='{column}{row}']/s:v", ns)) for row in (3, 4)]
         assert actual == pytest.approx(series.y)
@@ -422,7 +422,7 @@ def test_kinetics_preview_and_export_axes_show_negative_and_flat_traces(monkeypa
     assert previews[0].y_limits == expected
     ns = {"c": "http://schemas.openxmlformats.org/drawingml/2006/chart"}
     with ZipFile(output) as workbook:
-        chart = ElementTree.fromstring(workbook.read("xl/charts/chart1.xml"))
+        chart = ElementTree.fromstring(chart_xml(workbook, "data"))
     y_axis = next(axis for axis in chart.findall(".//c:valAx", ns) if required_attribute(axis.find("c:axPos", ns), "val") == "l")
     bounds = tuple(float(required_attribute(y_axis.find(f"c:scaling/c:{name}", ns), "val")) for name in ("min", "max"))
     assert bounds == expected

@@ -162,8 +162,9 @@ def export_kinetics(
 
     with pd.ExcelWriter(output_path, engine="xlsxwriter") as writer:
         workbook: Workbook = writer.book
-        write_sheet(writer, "data", spec)
         write_sheet(writer, "raw", raw_spec)
+        write_sheet(writer, "data", spec)
+        workbook.get_worksheet_by_name("data").activate()
         if info_sources is not None:
             write_info_sheet(
                 workbook, "kinetics", info_sources,

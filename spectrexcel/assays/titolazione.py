@@ -134,10 +134,11 @@ def export_binding(
 
     with pd.ExcelWriter(output_path, engine="xlsxwriter") as writer:
         workbook: Workbook = writer.book
-        write_sheet(writer, "data", dataframe, y_axis_min, y_axis_max)
         if correction_wavelength is not None:
             # Let Excel scale the raw chart independently of corrected-data limits.
             write_sheet(writer, "raw", raw_dataframe, None, None)
+        write_sheet(writer, "data", dataframe, y_axis_min, y_axis_max)
+        workbook.get_worksheet_by_name("data").activate()
         if info_sources is not None:
             steps = []
             if duplicates_removed:
