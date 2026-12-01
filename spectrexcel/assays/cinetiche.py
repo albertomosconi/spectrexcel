@@ -134,7 +134,7 @@ def export_kinetics(
                 "interval_unit": 50,
                 "min": 0,
                 "max": spec.x_limits[1],
-                "major_tick_mark": "none",
+                "major_tick_mark": "outside",
                 "minor_tick_mark": "none",
             }
         )
@@ -149,7 +149,7 @@ def export_kinetics(
                 "interval_unit": 0.05,
                 "min": spec.y_limits[0],
                 "max": spec.y_limits[1],
-                "major_tick_mark": "none",
+                "major_tick_mark": "outside",
                 "minor_tick_mark": "none",
             }
         )

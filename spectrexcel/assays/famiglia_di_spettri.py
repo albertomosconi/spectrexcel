@@ -78,7 +78,7 @@ def export_spectrum_family(
                 "interval_unit": 50,
                 "min": WAVELENGTH_MIN,
                 "max": WAVELENGTH_MAX,
-                "major_tick_mark": "none",
+                "major_tick_mark": "outside",
                 "minor_tick_mark": "none",
             }
         )
@@ -93,7 +93,7 @@ def export_spectrum_family(
                 "interval_unit": 0.05,
                 "min": y_min,
                 "max": y_max,
-                "major_tick_mark": "none",
+                "major_tick_mark": "outside",
                 "minor_tick_mark": "none",
             }
         )

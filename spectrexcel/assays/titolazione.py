@@ -109,7 +109,7 @@ def export_binding(
                 "interval_unit": 50,
                 "min": x_axis_min,
                 "max": x_axis_max,
-                "major_tick_mark": "none",
+                "major_tick_mark": "outside",
                 "minor_tick_mark": "none",
             }
         )
@@ -123,7 +123,7 @@ def export_binding(
                 "major_gridlines": {"visible": False},
                 "min": y_min,
                 "max": y_max,
-                "major_tick_mark": "none",
+                "major_tick_mark": "outside",
                 "minor_tick_mark": "none",
             }
         )
