@@ -12,6 +12,7 @@ from xlsxwriter.chart_scatter import ChartScatter
 from spectrexcel.dialogs import DialogAction, dialog_window
 from spectrexcel.i18n import _
 
+from .chart_colors import series_colors
 from .export_info import SourceInfo, parse_with_source, write_info_sheet
 from .parsing import WAVELENGTH_MAX, WAVELENGTH_MIN, parse_kd_file
 from .view import AssayView, ChartSeries, ChartSpec, WorkflowControls
@@ -100,6 +101,7 @@ def export_kinetics(
             }
         )
 
+        colors = series_colors(len(spec.series))
         for index, series in enumerate(spec.series):
             time_column = 0 if shared_times else 2 * index
             value_column = 1 + index if shared_times else time_column + 1
@@ -119,7 +121,7 @@ def export_kinetics(
                 {
                     "categories": [sheet_name, 2, time_column, len(series.x) + 1, time_column],
                     "values": [sheet_name, 2, value_column, len(series.y) + 1, value_column],
-                    "line": {"width": 1.25},
+                    "line": {"width": 1.25, "color": colors[index]},
                     "name": [sheet_name, 1, value_column],
                 }
             )

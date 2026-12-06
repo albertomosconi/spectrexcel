@@ -10,6 +10,7 @@ from xlsxwriter.chart_scatter import ChartScatter
 
 from spectrexcel.i18n import _
 
+from .chart_colors import series_colors
 from .export_info import SourceInfo, parse_with_source, write_info_sheet
 from .parsing import WAVELENGTH_MAX, WAVELENGTH_MIN, parse_kd_file
 from .view import AssayView, ChartSeries, ChartSpec, WorkflowControls
@@ -59,12 +60,13 @@ def export_spectrum_family(
         chart = cast(ChartScatter, workbook.add_chart({"type": "scatter", "subtype": "smooth"}))
         dataframe.to_excel(writer, sheet_name=sheet_name, index=True, header=True)
 
-        for column in range(0, len(dataframe.columns), 2):
+        columns = range(0, len(dataframe.columns), 2)
+        for column, color in zip(columns, series_colors(len(columns))):
             chart.add_series(
                 {
                     "categories": [sheet_name, 1, 0, len(dataframe), 0],
                     "values": [sheet_name, 1, 1 + column, len(dataframe), 1 + column],
-                    "line": {"width": 1},
+                    "line": {"width": 1, "color": color},
                     "name": [sheet_name, 0, 1 + column],
                 }
             )

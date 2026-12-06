@@ -6,6 +6,7 @@ import pandas as pd
 import dearpygui.dearpygui as dpg
 import pytest
 
+from spectrexcel.assays.chart_colors import series_colors
 from spectrexcel.assays.cinetiche import Cinetiche, export_kinetics
 from spectrexcel.dpi import DisplayScale
 from tests.xml_helpers import chart_xml, drawing_xml, required_attribute, required_text, worksheet_xml
@@ -145,9 +146,10 @@ def test_export_kinetics_preserves_dataset_and_chart_order(tmp_path):
     assert [item.findtext("c:yVal/c:numRef/c:f", namespaces=chart_ns) for item in series] == [
         "data!$B$3:$B$4", "data!$C$3:$C$4",
     ]
-    assert all(
-        item.find("c:spPr/a:ln/a:solidFill", chart_ns) is None for item in series
-    )
+    assert [
+        "#" + (item.find("c:spPr/a:ln/a:solidFill/a:srgbClr", chart_ns).get("val") or "")
+        for item in series
+    ] == series_colors(2)
 
 
 def test_export_kinetics_zeroes_time_axis(tmp_path):

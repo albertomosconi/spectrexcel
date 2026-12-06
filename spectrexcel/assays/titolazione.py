@@ -9,6 +9,7 @@ from xlsxwriter.chart_scatter import ChartScatter
 
 from spectrexcel.i18n import _
 
+from .chart_colors import series_colors
 from .export_info import SourceInfo, parse_with_source, write_info_sheet
 from .parsing import WAVELENGTH_MAX, WAVELENGTH_MIN, parse_sd_file, parse_txt_file
 from .view import AssayView, ChartSeries, ChartSpec, WorkflowControls
@@ -91,12 +92,12 @@ def export_binding(
 
         chart = cast(ChartScatter, workbook.add_chart({"type": "scatter", "subtype": "smooth"}))
         last_column = len(dataframe.columns) - 1
-        for row in range(len(dataframe)):
+        for row, color in enumerate(series_colors(len(dataframe))):
             chart.add_series(
                 {
                     "categories": [sheet_name, 0, 1, 0, last_column],
                     "values": [sheet_name, row + 1, 1, row + 1, last_column],
-                    "line": {"width": 1.25},
+                    "line": {"width": 1.25, "color": color},
                 }
             )
         chart.set_x_axis(
