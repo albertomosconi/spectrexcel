@@ -240,11 +240,33 @@ TRANSLATIONS_IT: dict[str, str] = {
     "Generate Excel": "Genera Excel",
     "Add to existing Excel": "Aggiungi a Excel esistente",
     "Add the exported sheets to an existing workbook; sheets whose names are taken get a number":
-        "Aggiungi i fogli esportati a una cartella di lavoro esistente; "
+        "Aggiungi i fogli esportati a un file Excel esistente; "
         "i fogli con un nome già usato ricevono un numero",
     "Select an Excel file to add to": "Seleziona il file Excel a cui aggiungere",
     "unsupported Excel file: missing {tag}": "file Excel non supportato: manca {tag}",
     "unsupported generated part: {part}": "parte generata non supportata: {part}",
+    'Strict Open XML workbooks are not supported; save the file in Excel as "Excel Workbook (*.xlsx)" and try again':
+        "i file Excel in formato Strict Open XML non sono supportati; salvalo in Excel "
+        'come "Cartella di lavoro di Excel (*.xlsx)" e riprova',
+    "{name} is not a valid Excel workbook (.xlsx or .xlsm)":
+        "{name} non è un file Excel valido (.xlsx o .xlsm)",
+    "{name} cannot be opened: it uses a format or protection SpectrExcel does not support":
+        "impossibile aprire {name}: usa un formato o una protezione non supportati da SpectrExcel",
+    "cannot save {name}: close it in Excel or any other program using it, and make sure it is not read-only":
+        "impossibile salvare {name}: chiudilo in Excel o in qualsiasi altro programma che lo stia "
+        "usando e verifica che non sia di sola lettura",
+    "{name} is protected by a password": "{name} è protetto da password",
+    "incorrect password for {name}": "password errata per {name}",
+    "could not encrypt {name} again; it was not changed":
+        "impossibile cifrare di nuovo {name}; il file non è stato modificato",
+    "Password required": "Password richiesta",
+    "{name} is protected by a password. The exported sheets are added and the workbook "
+    "stays protected with the same password.":
+        "{name} è protetto da password. I fogli esportati vengono aggiunti e il file "
+        "resta protetto con la stessa password.",
+    "Incorrect password, try again.": "Password errata, riprova.",
+    "Add": "Aggiungi",
+    "{name} was not changed": "{name} non è stato modificato",
     "Select kinetic data files": "Seleziona file di dati cinetici",
     "Kinetic data files": "File di dati cinetici",
     "selected {count} files": "selezionati {count} file",

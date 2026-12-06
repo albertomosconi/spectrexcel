@@ -2,12 +2,15 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import dearpygui.dearpygui as dpg
+import pandas as pd
 import pytest
 
+from spectrexcel import i18n
 from spectrexcel.assays.cinetiche import Cinetiche
 from spectrexcel.assays.famiglia_di_spettri import FamigliaDiSpettri
 from spectrexcel.assays.titolazione import BindingTitolazione
 from spectrexcel.assays.view import AssayView, WorkflowControls, green_shades
+from spectrexcel.assays.workbook_merge import WorkbookPasswordError
 from spectrexcel.dpi import DisplayScale
 from spectrexcel.settings import Settings
 
@@ -382,3 +385,131 @@ def test_background_picker_waits_behind_modal(dpg_context, monkeypatch, tmp_path
     else:
         assert received == [Path(selected[0])]
         assert messages == []
+
+
+@pytest.fixture
+def english():
+    previous = i18n.get_language()
+    i18n.set_language("en")
+    yield
+    i18n.set_language(previous)
+
+
+def password_view(monkeypatch):
+    """A view whose export failed because its workbook needs a password."""
+    view, submitted, messages = workflow_view()
+    exports = []
+    monkeypatch.setattr(
+        view, "_export",
+        lambda path, append=False, password=None: exports.append((path, append, password)),
+    )
+    with dpg.window():
+        dpg.add_button(tag="test.export")
+        dpg.add_button(tag="test.upload")
+    return view, submitted, messages, exports
+
+
+def press(tag: str, *args) -> None:
+    callback = dpg.get_item_callback(tag)
+    assert callback is not None
+    callback(*args)
+
+
+def dialog_texts() -> list[str]:
+    return [
+        dpg.get_value(item)
+        for item in dpg.get_item_children("append.password.body", 1) or ()
+        if dpg.get_item_type(item) == "mvAppItemType::mvText"
+    ]
+
+
+def test_export_asks_for_the_password_of_a_protected_workbook(dpg_context, english, monkeypatch, tmp_path):
+    view, submitted, messages, exports = password_view(monkeypatch)
+    target = tmp_path / "results.xlsx"
+
+    view.submit_export(lambda: None)
+    submitted["on_error"](WorkbookPasswordError(target, wrong=False))
+
+    assert dpg.get_item_configuration("append.password")["modal"]
+    assert dpg.get_item_configuration("append.password.input")["password"]
+    assert dialog_texts() == [
+        "results.xlsx is protected by a password. The exported sheets are added "
+        "and the workbook stays protected with the same password."
+    ]
+    assert dpg.get_item_configuration("test.export")["enabled"]
+    assert messages == ["generating excel file..."]
+
+    dpg.set_value("append.password.input", "s3cret")
+    press("append.password.add")
+
+    assert not dpg.does_item_exist("append.password")
+    assert exports == [(target, True, "s3cret")]
+
+
+def test_export_asks_again_after_a_wrong_password(dpg_context, english, monkeypatch, tmp_path):
+    view, submitted, messages, exports = password_view(monkeypatch)
+    target = tmp_path / "results.xlsx"
+
+    view.submit_export(lambda: None)
+    submitted["on_error"](WorkbookPasswordError(target, wrong=True))
+
+    assert dialog_texts()[0] == "Incorrect password, try again."
+    assert dpg.get_value("append.password.input") == ""
+    # Enter in the password field adds the sheets, like the Add button.
+    dpg.set_value("append.password.input", "again")
+    press("append.password.input", "append.password.input", "again", None)
+
+    assert not dpg.does_item_exist("append.password")
+    assert exports == [(target, True, "again")]
+    assert messages == ["generating excel file..."]
+
+
+def test_cancelling_the_password_leaves_the_workbook_alone(dpg_context, english, monkeypatch, tmp_path):
+    view, submitted, messages, exports = password_view(monkeypatch)
+
+    view.submit_export(lambda: None)
+    submitted["on_error"](WorkbookPasswordError(tmp_path / "results.xlsx", wrong=False))
+    press("append.password.cancel")
+
+    assert not dpg.does_item_exist("append.password")
+    assert exports == []
+    assert messages == ["generating excel file...", "results.xlsx was not changed"]
+
+
+def test_password_error_after_dispose_is_only_logged(dpg_context, english, monkeypatch, tmp_path):
+    view, submitted, messages, exports = password_view(monkeypatch)
+
+    view.submit_export(lambda: None)
+    view.dispose()
+    submitted["on_error"](WorkbookPasswordError(tmp_path / "results.xlsx", wrong=False))
+
+    assert not dpg.does_item_exist("append.password")
+    assert exports == []
+    assert messages[-1] == "ERROR: results.xlsx is protected by a password"
+
+
+@pytest.mark.parametrize("assay,module", [
+    (Cinetiche, "cinetiche"),
+    (FamigliaDiSpettri, "famiglia_di_spettri"),
+    (BindingTitolazione, "titolazione"),
+])
+def test_assays_pass_the_password_on_without_storing_it(monkeypatch, tmp_path, assay, module):
+    saved = []
+    monkeypatch.setattr(
+        f"spectrexcel.assays.{module}.save_export",
+        lambda _write, path, **options: saved.append((path, options)),
+    )
+    # Valid parameters: every axis maximum is above its minimum.
+    monkeypatch.setattr(dpg, "get_value", lambda tag: 1 if tag.endswith("_max") else 0)
+    settings = Mock(spec=Settings)
+    view = assay(lambda _message: None, lambda *_args: None, settings, DisplayScale())
+    view.dataframe = pd.DataFrame()
+    view.input_path = tmp_path / "input.SD"
+    monkeypatch.setattr(view, "submit_export", lambda task: task())
+    target = tmp_path / "results.xlsx"
+
+    view._export(target, append=True, password="s3cret")
+
+    assert saved == [(target, {"append": True, "password": "s3cret"})]
+    assert settings.set.called
+    assert "s3cret" not in repr(settings.mock_calls)

@@ -408,7 +408,9 @@ class BindingTitolazione(AssayView):
             default_filename=f"{self.input_path.stem}.xlsx",
         )
 
-    def _export(self, output_path: Path, append: bool = False) -> None:
+    def _export(
+        self, output_path: Path, append: bool = False, password: str | None = None
+    ) -> None:
         if self.dataframe is None:
             return
         x_min = dpg.get_value("binding.x_min")
@@ -445,5 +447,6 @@ class BindingTitolazione(AssayView):
             ),
             output_path,
             append=append,
+            password=password,
         )
         )

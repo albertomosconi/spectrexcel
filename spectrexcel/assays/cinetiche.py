@@ -390,7 +390,9 @@ class Cinetiche(AssayView):
             default_filename=f"{datetime.now():%Y-%m-%d %H-%M-%S} spectrexcel.xlsx",
         )
 
-    def _export(self, output_path: Path, append: bool = False) -> None:
+    def _export(
+        self, output_path: Path, append: bool = False, password: str | None = None
+    ) -> None:
         reading = dpg.get_value("kinetics.reading")
         correction = dpg.get_value("kinetics.correction")
         datasets = list(self.datasets)
@@ -407,4 +409,5 @@ class Cinetiche(AssayView):
             ),
             output_path,
             append=append,
+            password=password,
         ))

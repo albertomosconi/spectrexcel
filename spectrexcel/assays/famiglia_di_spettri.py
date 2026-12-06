@@ -294,7 +294,9 @@ class FamigliaDiSpettri(AssayView):
             default_filename=f"{datetime.now():%Y-%m-%d %H-%M-%S} spectrexcel.xlsx",
         )
 
-    def _export(self, output_path: Path, append: bool = False) -> None:
+    def _export(
+        self, output_path: Path, append: bool = False, password: str | None = None
+    ) -> None:
         if self.input_path is None or self.dataframe is None:
             return
         input_path = self.input_path
@@ -313,4 +315,5 @@ class FamigliaDiSpettri(AssayView):
             ),
             output_path,
             append=append,
+            password=password,
         ))

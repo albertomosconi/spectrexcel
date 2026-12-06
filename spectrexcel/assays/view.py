@@ -14,6 +14,8 @@ from spectrexcel.settings import Settings
 from spectrexcel.charts import ChartRenderer, ChartSeries, ChartSpec, green_shades
 from spectrexcel.layouts import AssayLayout, PARAMETERS_ONLY, PARAMETERS_PREVIEW, resolve_layout
 
+from .workbook_merge import WorkbookPasswordError
+
 # The tab-bar chrome themes are created once per DPG context and shared by all
 # assay views: their styles use fixed tags, and a view must never delete them
 # while another view is still alive.
@@ -400,8 +402,51 @@ class AssayView:
             default_path=self.settings.get(self.output_folder_setting, "."),
         )
 
-    def _export(self, output_path: Path, append: bool = False) -> None:
+    def _export(
+        self, output_path: Path, append: bool = False, password: str | None = None
+    ) -> None:
         raise NotImplementedError
+
+    def _ask_password(self, error: WorkbookPasswordError) -> None:
+        """Ask for the password of the workbook to add to, then retry the export."""
+        px = self.display_scale.pixels
+        tag = "append.password"
+        if dpg.does_item_exist(tag):
+            dpg.delete_item(tag)
+
+        def add(*_args: Any) -> None:
+            password = dpg.get_value(f"{tag}.input")
+            dpg.delete_item(tag)
+            self._export(error.path, append=True, password=password)
+
+        def cancel() -> None:
+            dpg.delete_item(tag)
+            self.log(_("{name} was not changed").format(name=error.path.name))
+
+        with dialog_window(
+            label=_("Password required"),
+            tag=tag,
+            width=px(430),
+            height=px(200),
+            scale=self.display_scale,
+            actions=(
+                DialogAction(_("Add"), add, 100, tag=f"{tag}.add"),
+                DialogAction(_("Cancel"), cancel, 100, tag=f"{tag}.cancel"),
+            ),
+        ):
+            if error.wrong:
+                dpg.add_text(_("Incorrect password, try again."), wrap=px(390))
+            dpg.add_text(
+                _("{name} is protected by a password. The exported sheets are "
+                  "added and the workbook stays protected with the same password.")
+                .format(name=error.path.name),
+                wrap=px(390),
+            )
+            dpg.add_input_text(
+                tag=f"{tag}.input", password=True, on_enter=True, callback=add, width=-1,
+            )
+        # Typing goes straight to the password field.
+        dpg.focus_item(f"{tag}.input")
 
     def submit_load(
         self,
@@ -469,6 +514,9 @@ class AssayView:
 
         def failed(error: Exception) -> None:
             restore_controls()
+            if isinstance(error, WorkbookPasswordError) and self.active:
+                self._ask_password(error)
+                return
             self.log(_("ERROR: {error}").format(error=error))
 
         self._submit(task, finished, failed)
