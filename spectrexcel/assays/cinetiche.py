@@ -251,29 +251,12 @@ class Cinetiche(AssayView):
         dpg.add_spacer(height=px(6), parent=parent)
         title = dpg.add_text(_("3. Create Excel file"), parent=parent)
         dpg.bind_item_theme(title, "theme.accent")
-        with dpg.group(horizontal=True, parent=parent):
-            dpg.add_button(
-                label=_("Generate Excel"),
-                tag="kinetics.export",
-                callback=self._choose_output,
-                enabled=False,
-                width=px(260),
-            )
-            dpg.add_button(
-                label=_("Preview chart"),
-                tag="kinetics.preview",
-                callback=self._show_preview,
-                enabled=False,
-                width=px(260),
-            )
-        self.add_append_button(parent)
-        self.add_info_checkbox(parent)
+        self.add_export_controls(parent, self._choose_output)
         self.register_layout_row(wavelength_row)
         for tag in ("kinetics.reading", "kinetics.correction"):
             self.register_layout_field(tag, 210)
         self.register_layout_field("kinetics.upload", 260, group="kinetics.input")
         self.register_layout_field("kinetics.reorder", 150, group="kinetics.input")
-        self.register_layout_field("kinetics.export", 260)
 
     def _choose_inputs(self) -> None:
         self.open_file_dialog(

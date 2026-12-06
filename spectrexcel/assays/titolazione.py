@@ -306,23 +306,7 @@ class BindingTitolazione(AssayView):
         dpg.add_spacer(height=px(6), parent=parent)
         title = dpg.add_text(_("3. Create Excel file"), parent=parent)
         dpg.bind_item_theme(title, "theme.accent")
-        with dpg.group(horizontal=True, parent=parent):
-            dpg.add_button(
-                label=_("Generate Excel"),
-                tag="binding.export",
-                callback=self._choose_output,
-                enabled=False,
-                width=px(260),
-            )
-            dpg.add_button(
-                label=_("Preview chart"),
-                tag="binding.preview",
-                callback=self._show_preview,
-                enabled=False,
-                width=px(260),
-            )
-        self.add_append_button(parent)
-        self.add_info_checkbox(parent)
+        self.add_export_controls(parent, self._choose_output)
         self.register_layout_row(correction_row)
         for tag, group in (
             ("binding.x_min", "binding.axis_x"), ("binding.x_max", "binding.axis_x"),
@@ -331,7 +315,6 @@ class BindingTitolazione(AssayView):
             self.register_layout_field(tag, 180, group=group)
         self.register_layout_field("binding.correction", 210, _("Correction wavelength (nm)"))
         self.register_layout_field("binding.upload", 260)
-        self.register_layout_field("binding.export", 260)
 
     def _choose_input(self) -> None:
         self.open_file_dialog(

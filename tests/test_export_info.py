@@ -88,7 +88,7 @@ def test_info_is_opt_in_and_preserves_data_and_chart(tmp_path, assay, cls):
 
 
 @pytest.mark.parametrize("assay,cls", ASSAYS)
-def test_checkbox_defaults_off_below_export_buttons(assay, cls):
+def test_checkbox_defaults_off_beside_preview_above_export_buttons(assay, cls):
     dpg.create_context()
     try:
         dpg.add_theme(tag="theme.accent")
@@ -99,12 +99,21 @@ def test_checkbox_defaults_off_below_export_buttons(assay, cls):
         assert dpg.does_item_exist(f"{assay}.info")
         assert dpg.get_value(f"{assay}.info") is False
         children = dpg.get_item_children(parent, 1)
-        export_parent = dpg.get_item_parent(f"{assay}.export")
-        assert export_parent is not None
-        info_id = dpg.get_alias_id(f"{assay}.info")
-        assert isinstance(info_id, int)
-        assert children.index(info_id) > children.index(export_parent)
-        assert dpg.get_item_parent(f"{assay}.preview") == dpg.get_item_parent(f"{assay}.export")
+        preview_row = dpg.get_item_parent(f"{assay}.preview")
+        export_row = dpg.get_item_parent(f"{assay}.export")
+        for row, (left, right) in (
+            (preview_row, ("preview", "info")), (export_row, ("export", "append")),
+        ):
+            controls = [
+                item for item in dpg.get_item_children(row, 1)
+                if dpg.get_item_type(item) != "mvAppItemType::mvTooltip"
+            ]
+            assert controls == [
+                dpg.get_alias_id(f"{assay}.{left}"), dpg.get_alias_id(f"{assay}.{right}"),
+            ]
+        assert children.index(export_row) == children.index(preview_row) + 1
+        assert dpg.get_item_configuration(preview_row)["horizontal"]
+        assert dpg.get_item_configuration(export_row)["horizontal"]
     finally:
         dpg.destroy_context()
 

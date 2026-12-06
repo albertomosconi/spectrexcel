@@ -237,8 +237,8 @@ TRANSLATIONS_IT: dict[str, str] = {
     "Correction wavelength (nm)": "Lunghezza d'onda di correzione (nm)",
     "Enable wavelength correction": "Abilita la correzione alla lunghezza d'onda",
     "3. Create Excel file": "3. Crea file Excel",
-    "Generate Excel": "Genera Excel",
-    "Add to existing Excel": "Aggiungi a Excel esistente",
+    "Generate new Excel file": "Genera nuovo file Excel",
+    "Add to existing Excel file": "Aggiungi a file Excel esistente",
     "Add the exported sheets to an existing workbook; sheets whose names are taken get a number":
         "Aggiungi i fogli esportati a un file Excel esistente; "
         "i fogli con un nome già usato ricevono un numero",

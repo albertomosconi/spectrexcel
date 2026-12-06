@@ -360,39 +360,63 @@ class AssayView:
             raise RuntimeError("Assay workflow controls are not configured")
         return self.workflow_controls
 
-    def add_info_checkbox(self, parent: str | int) -> None:
-        tag = self._workflow().export.replace(".export", ".info")
-        dpg.add_checkbox(
-            label=_("Include info sheet"),
-            tag=tag,
-            default_value=self.settings.get("main/include_info_sheet", False),
-            callback=lambda sender, enabled: self.settings.set("main/include_info_sheet", enabled),
-            parent=parent,
-        )
-        with dpg.tooltip(tag):
-            dpg.add_text(
-                _("Add an 'info' worksheet with source file hashes, "
-                  "settings, and processing steps"),
-            )
+    def add_export_controls(self, parent: str | int, on_export: Callable[[], None]) -> None:
+        """Two rows: chart preview and info sheet, then the two ways to export.
 
-    def add_append_button(self, parent: str | int) -> None:
-        tag = self._workflow().append
-        if tag is None:
-            raise RuntimeError("Assay workflow controls have no append button")
-        dpg.add_button(
-            label=_("Add to existing Excel"),
-            tag=tag,
-            callback=self._choose_append_target,
-            enabled=False,
-            width=self.display_scale.pixels(260),
-            parent=parent,
-        )
-        with dpg.tooltip(tag):
-            dpg.add_text(
-                _("Add the exported sheets to an existing workbook; "
-                  "sheets whose names are taken get a number"),
+        The preview button is hidden in the embedded layout, leaving the
+        checkbox alone above the export buttons, which stack in that narrower
+        pane.
+        """
+        controls = self._workflow()
+        px = self.display_scale.pixels
+        with dpg.group(horizontal=True, parent=parent):
+            if controls.preview is not None:
+                dpg.add_button(
+                    label=_("Preview chart"),
+                    tag=controls.preview,
+                    callback=self._show_preview,
+                    enabled=False,
+                    width=px(260),
+                )
+            info = controls.export.replace(".export", ".info")
+            dpg.add_checkbox(
+                label=_("Include info sheet"),
+                tag=info,
+                default_value=self.settings.get("main/include_info_sheet", False),
+                callback=lambda sender, enabled: self.settings.set(
+                    "main/include_info_sheet", enabled
+                ),
             )
-        self.register_layout_field(tag, 260)
+            with dpg.tooltip(info):
+                dpg.add_text(
+                    _("Add an 'info' worksheet with source file hashes, "
+                      "settings, and processing steps"),
+                )
+        with dpg.group(horizontal=True, parent=parent) as export_row:
+            dpg.add_button(
+                label=_("Generate new Excel file"),
+                tag=controls.export,
+                callback=on_export,
+                enabled=False,
+                width=px(260),
+            )
+            if controls.append is not None:
+                dpg.add_button(
+                    label=_("Add to existing Excel file"),
+                    tag=controls.append,
+                    callback=self._choose_append_target,
+                    enabled=False,
+                    width=px(260),
+                )
+                with dpg.tooltip(controls.append):
+                    dpg.add_text(
+                        _("Add the exported sheets to an existing workbook; "
+                          "sheets whose names are taken get a number"),
+                    )
+        self.register_layout_row(export_row)
+        self.register_layout_field(controls.export, 260)
+        if controls.append is not None:
+            self.register_layout_field(controls.append, 260)
 
     def _choose_append_target(self) -> None:
         self.open_file_dialog(

@@ -17,14 +17,14 @@ def restore_language():
 def test_english_is_the_identity():
     i18n.set_language("en")
 
-    assert _("Generate Excel") == "Generate Excel"
+    assert _("Generate new Excel file") == "Generate new Excel file"
     assert _("{count} files ready").format(count=3) == "3 files ready"
 
 
 def test_italian_translation_lookup():
     i18n.set_language("it")
 
-    assert _("Generate Excel") == "Genera Excel"
+    assert _("Generate new Excel file") == "Genera nuovo file Excel"
     assert _("{count} files ready").format(count=3) == "3 file pronti"
 
 
