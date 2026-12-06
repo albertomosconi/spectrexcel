@@ -10,6 +10,7 @@ from xlsxwriter.chart_scatter import ChartScatter
 from spectrexcel.i18n import _
 
 from .chart_colors import series_colors
+from .workbook_merge import save_export
 from .export_info import SourceInfo, parse_with_source, write_info_sheet
 from .parsing import WAVELENGTH_MAX, WAVELENGTH_MIN, parse_sd_file, parse_txt_file
 from .view import AssayView, ChartSeries, ChartSpec, WorkflowControls
@@ -199,6 +200,7 @@ class BindingTitolazione(AssayView):
         export="binding.export",
         status="binding.file",
         preview="binding.preview",
+        append="binding.append",
         export_extras=("binding.upload",),
     )
 
@@ -319,6 +321,7 @@ class BindingTitolazione(AssayView):
                 enabled=False,
                 width=px(260),
             )
+        self.add_append_button(parent)
         self.add_info_checkbox(parent)
         self.register_layout_row(correction_row)
         for tag, group in (
@@ -405,7 +408,7 @@ class BindingTitolazione(AssayView):
             default_filename=f"{self.input_path.stem}.xlsx",
         )
 
-    def _export(self, output_path: Path) -> None:
+    def _export(self, output_path: Path, append: bool = False) -> None:
         if self.dataframe is None:
             return
         x_min = dpg.get_value("binding.x_min")
@@ -428,10 +431,10 @@ class BindingTitolazione(AssayView):
         dataframe = self.dataframe
         info_sources = (dataframe.attrs["source_info"],) if dpg.get_value("binding.info") else None
         duplicates_removed = self.duplicates_removed
-        self.submit_export(
-            lambda: export_binding(
+        self.submit_export(lambda: save_export(
+            lambda path: export_binding(
                 dataframe,
-                output_path,
+                path,
                 x_min,
                 x_max,
                 y_min,
@@ -439,5 +442,8 @@ class BindingTitolazione(AssayView):
                 correction if correction_enabled else None,
                 info_sources=info_sources,
                 duplicates_removed=duplicates_removed,
-            )
+            ),
+            output_path,
+            append=append,
+        )
         )

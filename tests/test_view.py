@@ -47,6 +47,7 @@ def test_assays_declare_workflow_controls():
         export="kinetics.export",
         status="kinetics.files",
         preview="kinetics.preview",
+        append="kinetics.append",
         load_extras=("kinetics.reorder",),
     )
     assert BindingTitolazione.workflow_controls == WorkflowControls(
@@ -54,6 +55,7 @@ def test_assays_declare_workflow_controls():
         export="binding.export",
         status="binding.file",
         preview="binding.preview",
+        append="binding.append",
         export_extras=("binding.upload",),
     )
     assert FamigliaDiSpettri.workflow_controls == WorkflowControls(
@@ -61,6 +63,7 @@ def test_assays_declare_workflow_controls():
         export="spectra.export",
         status="spectra.file",
         preview="spectra.preview",
+        append="spectra.append",
     )
 
 

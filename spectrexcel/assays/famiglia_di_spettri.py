@@ -11,6 +11,7 @@ from xlsxwriter.chart_scatter import ChartScatter
 from spectrexcel.i18n import _
 
 from .chart_colors import series_colors
+from .workbook_merge import save_export
 from .export_info import SourceInfo, parse_with_source, write_info_sheet
 from .parsing import WAVELENGTH_MAX, WAVELENGTH_MIN, parse_kd_file
 from .view import AssayView, ChartSeries, ChartSpec, WorkflowControls
@@ -159,11 +160,13 @@ def spectrum_family_chart_spec(
 
 
 class FamigliaDiSpettri(AssayView):
+    output_folder_setting = "famiglia_di_spettri/folder_output"
     workflow_controls = WorkflowControls(
         upload="spectra.upload",
         export="spectra.export",
         status="spectra.file",
         preview="spectra.preview",
+        append="spectra.append",
     )
 
     def __init__(self, *args, **kwargs):
@@ -229,6 +232,7 @@ class FamigliaDiSpettri(AssayView):
                 enabled=False,
                 width=px(260),
             )
+        self.add_append_button(parent)
         self.add_info_checkbox(parent)
         self.register_layout_row(correction_row)
         self.register_layout_field("spectra.correction", 210, _("Correction wavelength (nm)"))
@@ -290,7 +294,7 @@ class FamigliaDiSpettri(AssayView):
             default_filename=f"{datetime.now():%Y-%m-%d %H-%M-%S} spectrexcel.xlsx",
         )
 
-    def _export(self, output_path: Path) -> None:
+    def _export(self, output_path: Path, append: bool = False) -> None:
         if self.input_path is None or self.dataframe is None:
             return
         input_path = self.input_path
@@ -301,10 +305,12 @@ class FamigliaDiSpettri(AssayView):
         correction = dpg.get_value("spectra.correction")
         self.settings.set("famiglia_di_spettri/correction_enabled", correction_enabled)
         self.settings.set("famiglia_di_spettri/wl_corr", correction)
-        self.submit_export(
-            lambda: export_spectrum_family(
-                dataframe, input_path, output_path,
+        self.submit_export(lambda: save_export(
+            lambda path: export_spectrum_family(
+                dataframe, input_path, path,
                 correction if correction_enabled else None,
                 info_sources=info_sources,
             ),
-        )
+            output_path,
+            append=append,
+        ))

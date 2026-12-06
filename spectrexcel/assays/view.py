@@ -27,12 +27,15 @@ class WorkflowControls:
     export: str
     status: str
     preview: str | None = None
+    append: str | None = None
     load_extras: tuple[str, ...] = ()
     export_extras: tuple[str, ...] = ()
 
 
 class AssayView:
     workflow_controls: WorkflowControls | None = None
+    # Settings key remembering the folder of the last saved workbook.
+    output_folder_setting = "main/folder_output"
 
     def __init__(
         self,
@@ -370,6 +373,36 @@ class AssayView:
                   "settings, and processing steps"),
             )
 
+    def add_append_button(self, parent: str | int) -> None:
+        tag = self._workflow().append
+        if tag is None:
+            raise RuntimeError("Assay workflow controls have no append button")
+        dpg.add_button(
+            label=_("Add to existing Excel"),
+            tag=tag,
+            callback=self._choose_append_target,
+            enabled=False,
+            width=self.display_scale.pixels(260),
+            parent=parent,
+        )
+        with dpg.tooltip(tag):
+            dpg.add_text(
+                _("Add the exported sheets to an existing workbook; "
+                  "sheets whose names are taken get a number"),
+            )
+        self.register_layout_field(tag, 260)
+
+    def _choose_append_target(self) -> None:
+        self.open_file_dialog(
+            title=_("Select an Excel file to add to"),
+            callback=lambda paths: self._export(paths[0], append=True),
+            filters={_("Excel file"): ["*.xlsx", "*.xlsm"]},
+            default_path=self.settings.get(self.output_folder_setting, "."),
+        )
+
+    def _export(self, output_path: Path, append: bool = False) -> None:
+        raise NotImplementedError
+
     def submit_load(
         self,
         task: Callable[[], Any],
@@ -383,8 +416,7 @@ class AssayView:
         self._input_error = None
         self.request_preview()
         busy_controls = [controls.upload, controls.export, *controls.load_extras]
-        if controls.preview is not None:
-            busy_controls.append(controls.preview)
+        busy_controls += [tag for tag in (controls.preview, controls.append) if tag is not None]
         for tag in busy_controls:
             dpg.configure_item(tag, enabled=False)
         dpg.set_value(controls.status, loading_text)
@@ -409,16 +441,16 @@ class AssayView:
             self.request_preview()
             dpg.configure_item(controls.upload, enabled=True)
             dpg.configure_item(controls.export, enabled=True)
-            if controls.preview is not None:
-                dpg.configure_item(controls.preview, enabled=True)
+            for tag in (controls.preview, controls.append):
+                if tag is not None:
+                    dpg.configure_item(tag, enabled=True)
 
         self.submit(task, loaded, failed)
 
     def submit_export(self, task: Callable[[], Any]) -> None:
         controls = self._workflow()
         busy_controls = [controls.export, *controls.export_extras]
-        if controls.preview is not None:
-            busy_controls.append(controls.preview)
+        busy_controls += [tag for tag in (controls.preview, controls.append) if tag is not None]
         for tag in busy_controls:
             dpg.configure_item(tag, enabled=False)
         self.log(_("generating excel file..."))

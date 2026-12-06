@@ -238,6 +238,13 @@ TRANSLATIONS_IT: dict[str, str] = {
     "Enable wavelength correction": "Abilita la correzione alla lunghezza d'onda",
     "3. Create Excel file": "3. Crea file Excel",
     "Generate Excel": "Genera Excel",
+    "Add to existing Excel": "Aggiungi a Excel esistente",
+    "Add the exported sheets to an existing workbook; sheets whose names are taken get a number":
+        "Aggiungi i fogli esportati a una cartella di lavoro esistente; "
+        "i fogli con un nome già usato ricevono un numero",
+    "Select an Excel file to add to": "Seleziona il file Excel a cui aggiungere",
+    "unsupported Excel file: missing {tag}": "file Excel non supportato: manca {tag}",
+    "unsupported generated part: {part}": "parte generata non supportata: {part}",
     "Select kinetic data files": "Seleziona file di dati cinetici",
     "Kinetic data files": "File di dati cinetici",
     "selected {count} files": "selezionati {count} file",

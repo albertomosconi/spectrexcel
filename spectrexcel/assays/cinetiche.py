@@ -13,6 +13,7 @@ from spectrexcel.dialogs import DialogAction, dialog_window
 from spectrexcel.i18n import _
 
 from .chart_colors import series_colors
+from .workbook_merge import save_export
 from .export_info import SourceInfo, parse_with_source, write_info_sheet
 from .parsing import WAVELENGTH_MAX, WAVELENGTH_MIN, parse_kd_file
 from .view import AssayView, ChartSeries, ChartSpec, WorkflowControls
@@ -185,11 +186,13 @@ def export_kinetics(
 
 
 class Cinetiche(AssayView):
+    output_folder_setting = "cinetiche/folder_output"
     workflow_controls = WorkflowControls(
         upload="kinetics.upload",
         export="kinetics.export",
         status="kinetics.files",
         preview="kinetics.preview",
+        append="kinetics.append",
         load_extras=("kinetics.reorder",),
     )
 
@@ -263,6 +266,7 @@ class Cinetiche(AssayView):
                 enabled=False,
                 width=px(260),
             )
+        self.add_append_button(parent)
         self.add_info_checkbox(parent)
         self.register_layout_row(wavelength_row)
         for tag in ("kinetics.reading", "kinetics.correction"):
@@ -386,7 +390,7 @@ class Cinetiche(AssayView):
             default_filename=f"{datetime.now():%Y-%m-%d %H-%M-%S} spectrexcel.xlsx",
         )
 
-    def _export(self, output_path: Path) -> None:
+    def _export(self, output_path: Path, append: bool = False) -> None:
         reading = dpg.get_value("kinetics.reading")
         correction = dpg.get_value("kinetics.correction")
         datasets = list(self.datasets)
@@ -397,8 +401,10 @@ class Cinetiche(AssayView):
         self.settings.set("cinetiche/folder_output", str(output_path.parent))
         self.settings.set("cinetiche/wl_read", reading)
         self.settings.set("cinetiche/wl_corr", correction)
-        self.submit_export(
-            lambda: export_kinetics(
-                datasets, output_path, reading, correction, info_sources=info_sources
-            )
-        )
+        self.submit_export(lambda: save_export(
+            lambda path: export_kinetics(
+                datasets, path, reading, correction, info_sources=info_sources
+            ),
+            output_path,
+            append=append,
+        ))
