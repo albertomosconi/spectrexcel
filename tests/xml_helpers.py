@@ -62,9 +62,26 @@ def drawing_xml(archive: ZipFile, sheet_name: str) -> bytes:
     return archive.read(drawing_part(archive, sheet_name))
 
 
-def chart_xml(archive: ZipFile, sheet_name: str) -> bytes:
-    """Return the XML of the single chart drawn on a worksheet."""
+def chart_part(archive: ZipFile, sheet_name: str) -> str:
+    """Return the zip path of the single chart drawn on a worksheet."""
     drawing = drawing_part(archive, sheet_name)
     charts = [t for t in _relationship_targets(archive, drawing).values() if "/charts/" in t]
     assert len(charts) == 1, f"Expected one chart on {sheet_name}"
-    return archive.read(charts[0])
+    return charts[0]
+
+
+def chart_xml(archive: ZipFile, sheet_name: str) -> bytes:
+    """Return the XML of the single chart drawn on a worksheet."""
+    return archive.read(chart_part(archive, sheet_name))
+
+
+def related_parts(archive: ZipFile, part: str) -> dict[str, str]:
+    """Return the parts `part` refers to, by relationship type."""
+    folder, name = posixpath.split(part)
+    rels = ElementTree.fromstring(archive.read(f"{folder}/_rels/{name}.rels"))
+    return {
+        required_attribute(rel, "Type"): posixpath.normpath(
+            posixpath.join(folder, required_attribute(rel, "Target"))
+        )
+        for rel in rels.iter(_RELS)
+    }

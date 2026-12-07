@@ -9,6 +9,7 @@ from xlsxwriter import Workbook, worksheet
 from spectrexcel.i18n import _
 
 from .chart_colors import series_colors
+from .chart_style import use_chart_style
 from .excel_writing import add_scatter_chart, add_worksheet, write_frame
 from .workbook_merge import save_export
 from .export_info import SourceInfo, parse_with_source, write_info_sheet
@@ -58,6 +59,7 @@ def export_spectrum_family(
         workbook: Workbook = writer.book
         sheet: worksheet.Worksheet = add_worksheet(workbook, sheet_name)
         chart = add_scatter_chart(workbook)
+        use_chart_style(workbook, chart)
         write_frame(workbook, sheet, dataframe)
 
         columns = range(0, len(dataframe.columns), 2)

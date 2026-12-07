@@ -8,6 +8,7 @@ from xlsxwriter import Workbook, worksheet
 from spectrexcel.i18n import _
 
 from .chart_colors import series_colors
+from .chart_style import use_chart_style
 from .excel_writing import add_scatter_chart, add_worksheet, write_frame_body
 from .workbook_merge import save_export
 from .export_info import SourceInfo, parse_with_source, write_info_sheet
@@ -91,6 +92,7 @@ def export_binding(
             sheet.write(0, column, int(value))
 
         chart = add_scatter_chart(workbook)
+        use_chart_style(workbook, chart)
         last_column = len(dataframe.columns) - 1
         for row, color in enumerate(series_colors(len(dataframe))):
             chart.add_series(

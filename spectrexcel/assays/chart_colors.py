@@ -1,8 +1,8 @@
 """Explicit series colours matching what Excel shows for chart style 5.
 
-Without an explicit colour a series line is "automatic" in Excel, and recolouring
-it there resets the custom line width to the style default. Writing the colour
-keeps the width when users restyle the chart.
+They are the shades of Excel's "Monochromatic Palette 3", the palette exported
+charts name (see chart_style), written out so a chart keeps them whatever the
+theme of the workbook it ends up in.
 """
 
 # Accent 3 of the Office theme that XlsxWriter embeds in every workbook.

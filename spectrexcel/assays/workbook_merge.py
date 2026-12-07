@@ -387,7 +387,9 @@ def _explicit_chart_defaults(xml: str) -> str:
 
 
 def _pin_chart_font(xml: str, typeface: str) -> str:
-    """Set the chart's default font so it does not follow the workbook theme."""
+    """Set the chart's fonts so they do not follow the workbook theme."""
+    # Fully formatted charts (see chart_style) name the theme font on each text.
+    xml = xml.replace('<a:latin typeface="+mn-lt"/>', f"<a:latin typeface={quoteattr(typeface)}/>")
     text = (
         f'<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr>'
         f'<a:latin typeface={quoteattr(typeface)}/></a:defRPr></a:pPr>'
