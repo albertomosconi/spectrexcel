@@ -78,6 +78,7 @@ TRANSLATIONS_IT: dict[str, str] = {
     "App settings": "Impostazioni",
     "ACTIVITY": "ATTIVITÀ",
     "Developed by Alberto Mosconi": "Sviluppato da Alberto Mosconi",
+    "for Agnese with": "per Agnese con",
     "DOI: ": "DOI: ",
     "Source code": "Codice sorgente",
     "All versions; resolves to latest release.":

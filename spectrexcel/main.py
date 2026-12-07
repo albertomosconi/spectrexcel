@@ -114,6 +114,11 @@ GEAR_ICON = (
     "    #####    ",
 )
 
+# U+2764 without the emoji variation selector, which Inter lacks; the font
+# draws it monochrome, so the footer tints it like the emoji.
+HEART = "❤"
+HEART_COLOR = (230, 57, 70)
+
 # Windows parks minimized windows at -32000; such coordinates are never restored.
 OFFSCREEN_COORDINATE = -30000
 
@@ -240,6 +245,9 @@ class SpectrExcelApp:
                     SEMANTIC_TEXT_COLORS["Dark"]["muted"],
                     tag="theme.muted.color",
                 )
+        with dpg.theme(tag="theme.heart"):
+            with dpg.theme_component(dpg.mvText):
+                dpg.add_theme_color(dpg.mvThemeCol_Text, HEART_COLOR)
         self._apply_theme()
 
         gear_pixels = [
@@ -261,6 +269,10 @@ class SpectrExcelApp:
                 dpg.add_theme_style(dpg.mvStyleVar_WindowPadding, px(8), px(4))
 
         with dpg.theme() as footer_theme:
+            # Text lines are padded by FramePadding.y; a smaller value keeps the
+            # two footer lines close and the source button level with its text.
+            with dpg.theme_component(dpg.mvAll):
+                dpg.add_theme_style(dpg.mvStyleVar_FramePadding, px(10), px(2))
             with dpg.theme_component(dpg.mvTable):
                 dpg.add_theme_style(dpg.mvStyleVar_CellPadding, 0, 0)
 
@@ -327,7 +339,7 @@ class SpectrExcelApp:
             dpg.bind_item_theme("main.header", header_theme)
 
             dpg.add_separator()
-            with dpg.child_window(tag="assay.content", height=px(-174), border=False):
+            with dpg.child_window(tag="assay.content", height=px(-194), border=False):
                 pass
 
             activity_title = dpg.add_text(_("ACTIVITY"))
@@ -341,6 +353,8 @@ class SpectrExcelApp:
             dpg.bind_item_theme("main.log", log_theme)
             dpg.add_text("", tag="main.log.text", parent="main.log")
             dpg.bind_item_font("main.log.text", "main.log_font")
+            # The log adds no spacing below itself; this restores the default gap.
+            dpg.add_spacer(height=0)
             with dpg.table(
                 tag="main.footer",
                 header_row=False,
@@ -351,9 +365,7 @@ class SpectrExcelApp:
                 dpg.add_table_column(width_fixed=True)
                 with dpg.table_row():
                     with dpg.group(horizontal=True):
-                        developer_text = dpg.add_text(_("Developed by Alberto Mosconi"))
-                        dpg.bind_item_theme(developer_text, "theme.muted")
-                        dpg.add_button(label=_("Source code"), small=True, callback=self._open_source)
+                        dpg.add_button(label=_("Source code"), callback=self._open_source)
                         license_text = dpg.add_text(_("GPLv3 or later"))
                         dpg.bind_item_theme(license_text, "theme.muted")
                     with dpg.group(horizontal=True, horizontal_spacing=0):
@@ -365,6 +377,14 @@ class SpectrExcelApp:
                             _("All versions; resolves to latest release."),
                             tag="main.citation.tooltip.text",
                         )
+                with dpg.table_row():
+                    with dpg.group(horizontal=True, horizontal_spacing=px(4)):
+                        developer_text = dpg.add_text(_("Developed by Alberto Mosconi"))
+                        dpg.bind_item_theme(developer_text, "theme.muted")
+                        dpg.add_text(_("for Agnese with"), tag="main.dedication")
+                        dpg.bind_item_theme("main.dedication", "theme.muted")
+                        dpg.add_text(HEART, tag="main.dedication.heart")
+                        dpg.bind_item_theme("main.dedication.heart", "theme.heart")
             dpg.bind_item_theme("main.footer", footer_theme)
 
         with dpg.viewport_drawlist(front=True):
