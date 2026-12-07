@@ -7,12 +7,12 @@ import dearpygui.dearpygui as dpg
 import pandas as pd
 from natsort import natsorted
 from xlsxwriter import Workbook, worksheet
-from xlsxwriter.chart_scatter import ChartScatter
 
 from spectrexcel.dialogs import DialogAction, dialog_window
 from spectrexcel.i18n import _
 
 from .chart_colors import series_colors
+from .excel_writing import add_scatter_chart, add_worksheet, write_frame_body
 from .workbook_merge import save_export
 from .export_info import SourceInfo, parse_with_source, write_info_sheet
 from .parsing import WAVELENGTH_MAX, WAVELENGTH_MIN, parse_kd_file
@@ -86,7 +86,7 @@ def export_kinetics(
         data_columns = len(spec.series) + 1 if shared_times else 2 * len(spec.series)
         chart_column = data_columns + 3
         workbook: Workbook = writer.book
-        sheet: worksheet.Worksheet = workbook.add_worksheet(sheet_name)
+        sheet: worksheet.Worksheet = add_worksheet(workbook, sheet_name)
         sheet.write(0, 0, "tracce")
         if sheet_name == "data":
             sheet.write(
@@ -94,7 +94,7 @@ def export_kinetics(
                 chart_column,
                 f"correction wavelength: {correction_wavelength}nm",
             )
-        chart = cast(ChartScatter, workbook.add_chart({"type": "scatter", "subtype": "smooth"}))
+        chart = add_scatter_chart(workbook)
         chart.set_title(
             {
                 "name": "trends",
@@ -109,14 +109,7 @@ def export_kinetics(
             if not shared_times or index == 0:
                 sheet.write(1, time_column, "Time (s)")
                 sheet.write_column(2, time_column, series.x)
-            pd.Series(series.y).to_excel(
-                writer,
-                sheet_name=sheet_name,
-                index=False,
-                header=False,
-                startrow=2,
-                startcol=value_column,
-            )
+            write_frame_body(sheet, pd.Series(series.y).to_frame(), 2, value_column)
             sheet.write(1, value_column, series.name)
             chart.add_series(
                 {

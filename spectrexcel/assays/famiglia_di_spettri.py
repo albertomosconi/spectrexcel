@@ -1,16 +1,15 @@
 from datetime import datetime
 from pathlib import Path
 from collections.abc import Callable
-from typing import cast
 
 import dearpygui.dearpygui as dpg
 import pandas as pd
 from xlsxwriter import Workbook, worksheet
-from xlsxwriter.chart_scatter import ChartScatter
 
 from spectrexcel.i18n import _
 
 from .chart_colors import series_colors
+from .excel_writing import add_scatter_chart, add_worksheet, write_frame
 from .workbook_merge import save_export
 from .export_info import SourceInfo, parse_with_source, write_info_sheet
 from .parsing import WAVELENGTH_MAX, WAVELENGTH_MIN, parse_kd_file
@@ -57,9 +56,9 @@ def export_spectrum_family(
 
     def write_sheet(writer, sheet_name, dataframe, y_min, y_max):
         workbook: Workbook = writer.book
-        sheet: worksheet.Worksheet = workbook.add_worksheet(sheet_name)
-        chart = cast(ChartScatter, workbook.add_chart({"type": "scatter", "subtype": "smooth"}))
-        dataframe.to_excel(writer, sheet_name=sheet_name, index=True, header=True)
+        sheet: worksheet.Worksheet = add_worksheet(workbook, sheet_name)
+        chart = add_scatter_chart(workbook)
+        write_frame(workbook, sheet, dataframe)
 
         columns = range(0, len(dataframe.columns), 2)
         for column, color in zip(columns, series_colors(len(columns))):

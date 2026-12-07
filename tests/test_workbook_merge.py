@@ -3,9 +3,11 @@ import os
 import re
 import stat
 import tempfile
+import threading
 from pathlib import Path
 from xml.etree import ElementTree
-from zipfile import ZipFile
+from xml.sax.saxutils import escape
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 import pandas as pd
 import pytest
@@ -20,7 +22,8 @@ from spectrexcel.assays.cinetiche import export_kinetics
 from spectrexcel.assays.export_info import SourceInfo
 from spectrexcel.assays.titolazione import export_binding
 from spectrexcel.assays.workbook_merge import (
-    OLE_SIGNATURE, WorkbookPasswordError, _explicit_chart_defaults, append_sheets, save_export,
+    OLE_SIGNATURE, WorkbookPasswordError, _drop_tab_selected, _explicit_chart_defaults, _Merge,
+    append_sheets, save_export,
 )
 
 NS = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
@@ -136,6 +139,41 @@ def test_append_continues_sheet_numbering(tmp_path):
     write(spectra(3))(generated)
     assert append_sheets(generated, target) == ["data 3"]
     assert sheet_names(target) == ["data", "data 2", "data 3"]
+
+
+def compression(path: Path) -> set[int]:
+    with ZipFile(path) as archive:
+        return {info.compress_type for info in archive.infolist()}
+
+
+def test_append_writes_only_its_temporary_export_uncompressed(tmp_path):
+    target = tmp_path / "existing.xlsx"
+    write(spectra(1))(target)
+    seen = {}
+
+    def export(path):
+        # Another thread's export, saved meanwhile, is compressed as usual.
+        other = tmp_path / "other.xlsx"
+        thread = threading.Thread(target=write(spectra(3)), args=(other,))
+        thread.start()
+        thread.join()
+        seen["other thread"] = compression(other)
+        write(spectra(2))(path)
+        seen["temporary export"] = compression(path)
+
+    save_export(export, target, append=True)
+    seen["result"] = compression(target)
+    later = tmp_path / "later.xlsx"
+    save_export(write(spectra(2)), later, append=False)
+    seen["later export"] = compression(later)
+
+    assert seen == {
+        "other thread": {ZIP_DEFLATED},
+        "temporary export": {ZIP_STORED},
+        "result": {ZIP_DEFLATED},
+        "later export": {ZIP_DEFLATED},
+    }
+    assert sheet_names(target) == ["data", "data 2"]
 
 
 def test_copied_charts_spell_out_excel_2007_defaults(tmp_path):
@@ -472,3 +510,69 @@ def test_append_explains_a_read_only_workbook_before_exporting(tmp_path):
     assert exported == []
     assert target.read_bytes() == before
     assert list(tmp_path.iterdir()) == [target]
+
+
+@pytest.mark.parametrize("xml", [
+    '<sheetView tabSelected="1" workbookViewId="0"/>',
+    '<sheetView  \t\n tabSelected="1"/><sheetView tabSelected="1"/>',
+    'tabSelected="1"',
+    '"tabSelected="1"',
+    'xtabSelected="1" _tabSelected="1" étabSelected="1"',
+    '  tabSelected="1"tabSelected="1"',
+    '<sheetView tabSelected="0"/>',
+    '',
+])
+def test_dropping_tab_selection_matches_the_regular_expression(xml):
+    assert _drop_tab_selected(xml) == re.sub(r'\s*\btabSelected="1"', "", xml)
+
+
+def reference_sheet_xml(xml: str, strings: list[str], style_map: dict[int, int]) -> str:
+    """The original one-callback-per-cell rewrite `_Merge._sheet_xml` must match."""
+    def cell(match: re.Match[str]) -> str:
+        attributes, body = match.group(1), match.group(2)
+        if re.search(r'\bs="\d+"', attributes):
+            attributes = re.sub(r'\bs="(\d+)"', lambda m: f's="{style_map[int(m.group(1))]}"', attributes)
+        else:
+            attributes += f' s="{style_map[0]}"'
+        if body is not None and re.search(r'\bt="s"', attributes):
+            index = int(re.search(r"<v>(\d+)</v>", body).group(1))  # type: ignore[union-attr]
+            attributes = attributes.replace('t="s"', 't="inlineStr"')
+            body = f'<is><t xml:space="preserve">{escape(strings[index])}</t></is>'
+        return f"<c{attributes}/>" if body is None else f"<c{attributes}>{body}</c>"
+
+    xml = re.sub(r"<c\b([^>]*?)(?:/>|>(.*?)</c>)", cell, xml, flags=re.S)
+    xml = re.sub(r'(<row\b[^>]*?\bs=")(\d+)"', lambda m: f'{m.group(1)}{style_map[int(m.group(2))]}"', xml)
+    xml = re.sub(r'(<col\b[^>]*?\bstyle=")(\d+)"', lambda m: f'{m.group(1)}{style_map[int(m.group(2))]}"', xml)
+    return re.sub(r'\s*\btabSelected="1"', "", xml)
+
+
+def test_sheet_rewrite_matches_the_per_cell_rewrite(tmp_path):
+    path = tmp_path / "cells.xlsx"
+    workbook = Workbook(path)
+    sheet = workbook.add_worksheet("data")
+    bold = workbook.add_format({"bold": True})
+    sheet.set_row(2, None, bold)
+    sheet.set_column(4, 4, None, bold)
+    for row in range(6):
+        for col in range(6):
+            sheet.write_number(row, col, row * 10 + col + 0.5)
+    sheet.write_string(0, 7, "a & <b>")
+    sheet.write_string(1, 7, "a & <b>", bold)
+    sheet.write_formula(2, 7, "=A1+B1", None, 3)
+    sheet.write_formula(3, 7, '="x"')
+    sheet.write_blank(4, 7, None, bold)
+    sheet.write_boolean(5, 7, False)
+    sheet.write_number(6, 0, 1.5, bold)
+    sheet.write_rich_string(7, 0, "plain ", bold, "bold")
+    sheet.activate()
+    workbook.close()
+    with ZipFile(path) as archive:
+        xml = archive.read("xl/worksheets/sheet1.xml").decode("utf-8")
+        strings = [
+            "".join(text.text or "" for text in item.iter(f"{{{NS['s']}}}t"))
+            for item in ElementTree.fromstring(archive.read("xl/sharedStrings.xml"))
+        ]
+    style_map = {0: 40, 1: 41, 2: 42}
+
+    assert 'tabSelected="1"' in xml and '<c r="A1"><v>' in xml
+    assert _Merge._sheet_xml(xml, strings, style_map) == reference_sheet_xml(xml, strings, style_map)

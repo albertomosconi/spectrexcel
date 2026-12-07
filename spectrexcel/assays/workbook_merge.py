@@ -23,13 +23,16 @@ import os
 import posixpath
 import re
 import tempfile
+import threading
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 from xml.etree import ElementTree
 from xml.sax.saxutils import escape, quoteattr
-from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile
+from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
 import msoffcrypto
+import xlsxwriter.workbook
 from msoffcrypto.exceptions import InvalidKeyError
 from msoffcrypto.format.ooxml import OOXMLFile
 
@@ -63,6 +66,32 @@ class WorkbookPasswordError(ValueError):
         super().__init__(message.format(name=path.name))
 
 
+# Set while this thread writes an export that is read back at once.
+_UNCOMPRESSED = threading.local()
+
+
+class _XlsxWriterZipFile(ZipFile):
+    """The ZipFile XlsxWriter saves with, storing parts uncompressed when asked.
+
+    The temporary export `save_export` adds sheets from is read straight back,
+    so compressing it would only take time; the sheets are compressed when
+    written into the target workbook.
+    """
+
+    def __init__(
+        self, file: Any, mode: Any = "r", compression: int = ZIP_STORED, *args: Any, **kwargs: Any
+    ) -> None:
+        if mode == "w" and getattr(_UNCOMPRESSED, "active", False):
+            compression = ZIP_STORED
+        super().__init__(file, mode, compression, *args, **kwargs)
+
+
+# XlsxWriter's workbook module creates its ZipFile by this name. Replaced once,
+# at import: exports outside `save_export`'s temporary file are unaffected.
+if getattr(xlsxwriter.workbook, "ZipFile", None) is ZipFile:
+    setattr(xlsxwriter.workbook, "ZipFile", _XlsxWriterZipFile)
+
+
 def save_export(
     write: Callable[[Path], object],
     output_path: Path,
@@ -79,7 +108,11 @@ def save_export(
     _read_workbook(output_path, password)
     with tempfile.TemporaryDirectory() as folder:
         generated = Path(folder) / "export.xlsx"
-        write(generated)
+        _UNCOMPRESSED.active = True
+        try:
+            write(generated)
+        finally:
+            _UNCOMPRESSED.active = False
         append_sheets(generated, output_path, password)
 
 
@@ -276,6 +309,37 @@ _BEFORE_OVERLAY = re.compile(
     r"<c:layout/>|</c:layout>|</c:tx>|<c:legendPos\b[^>]*/>|</c:legendEntry>"
 )
 _CHART_SHAPE = re.compile(r"<c:spPr/>|<c:spPr>.*?</c:spPr>", re.S)
+# A number cell without style or type, as XlsxWriter writes nearly every
+# exported value. `_sheet_xml` restyles these with one template substitution
+# instead of a Python callback per cell.
+_PLAIN_CELL = re.compile(r'<c r="([A-Z]+[0-9]+)"><v>')
+_OTHER_CELL = re.compile(r'<c\b(?! r="[A-Z]+[0-9]+"><v>)([^>]*?)(?:/>|>(.*?)</c>)', re.S)
+_TAB_SELECTED = 'tabSelected="1"'
+
+
+def _drop_tab_selected(xml: str) -> str:
+    r"""Return ``re.sub(r'\s*\btabSelected="1"', "", xml)``, computed faster.
+
+    The regular expression cannot skip ahead to a literal and so tries every
+    character of a multi-megabyte sheet; this looks only at occurrences.
+    """
+    pieces = []
+    kept = 0
+    at = xml.find(_TAB_SELECTED)
+    while at != -1:
+        before = xml[at - 1] if at else " "
+        if before.isalnum() or before == "_":
+            # No word boundary before "tabSelected": not a match.
+            at = xml.find(_TAB_SELECTED, at + 1)
+            continue
+        start = at
+        while start > kept and xml[start - 1].isspace():
+            start -= 1
+        pieces.append(xml[kept:start])
+        kept = at + len(_TAB_SELECTED)
+        at = xml.find(_TAB_SELECTED, kept)
+    pieces.append(xml[kept:])
+    return "".join(pieces)
 
 
 def _explicit_chart_defaults(xml: str) -> str:
@@ -529,7 +593,11 @@ class _Merge:
             return f"<c{attributes}/>" if body is None else f"<c{attributes}>{body}</c>"
 
         # Shared strings become inline so the target's string table stays untouched.
-        xml = re.sub(r"<c\b([^>]*?)(?:/>|>(.*?)</c>)", cell, xml, flags=re.S)
+        # Plain number cells are left for the template below; `cell` gives
+        # them the same result, the default style appended.
+        xml = _OTHER_CELL.sub(cell, xml)
+        if _PLAIN_CELL.search(xml):
+            xml = _PLAIN_CELL.sub(rf'<c r="\1" s="{style_map[0]}"><v>', xml)
         xml = re.sub(
             r'(<row\b[^>]*?\bs=")(\d+)"',
             lambda m: f'{m.group(1)}{style_map[int(m.group(2))]}"', xml,
@@ -539,7 +607,7 @@ class _Merge:
             lambda m: f'{m.group(1)}{style_map[int(m.group(2))]}"', xml,
         )
         # Two selected tabs would group the sheets in Excel.
-        return re.sub(r'\s*\btabSelected="1"', "", xml)
+        return _drop_tab_selected(xml)
 
     @staticmethod
     def _chart_xml(xml: str, renames: dict[str, str]) -> str:

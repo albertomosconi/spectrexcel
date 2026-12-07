@@ -1,15 +1,14 @@
 from pathlib import Path
 from collections.abc import Callable
-from typing import cast
 
 import dearpygui.dearpygui as dpg
 import pandas as pd
 from xlsxwriter import Workbook, worksheet
-from xlsxwriter.chart_scatter import ChartScatter
 
 from spectrexcel.i18n import _
 
 from .chart_colors import series_colors
+from .excel_writing import add_scatter_chart, add_worksheet, write_frame_body
 from .workbook_merge import save_export
 from .export_info import SourceInfo, parse_with_source, write_info_sheet
 from .parsing import WAVELENGTH_MAX, WAVELENGTH_MIN, parse_sd_file, parse_txt_file
@@ -84,14 +83,14 @@ def export_binding(
     dataframe = prepare_binding_spectra(dataframe, correction_wavelength)
 
     def write_sheet(writer, sheet_name, dataframe, y_min, y_max):
-        dataframe.to_excel(writer, sheet_name=sheet_name, index=False, header=False, startrow=1)
         workbook: Workbook = writer.book
-        sheet: worksheet.Worksheet = writer.sheets[sheet_name]
+        sheet: worksheet.Worksheet = add_worksheet(workbook, sheet_name)
+        write_frame_body(sheet, dataframe, 1, 0)
         sheet.write(0, 0, dataframe.columns[0])
         for column, value in enumerate(dataframe.columns[1:].values, start=1):
             sheet.write(0, column, int(value))
 
-        chart = cast(ChartScatter, workbook.add_chart({"type": "scatter", "subtype": "smooth"}))
+        chart = add_scatter_chart(workbook)
         last_column = len(dataframe.columns) - 1
         for row, color in enumerate(series_colors(len(dataframe))):
             chart.add_series(

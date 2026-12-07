@@ -1,9 +1,10 @@
 import re
 import struct
+from bisect import bisect_left, bisect_right
 from pathlib import Path
-from struct import iter_unpack
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
+import numpy as np
 import pandas as pd
 
 from spectrexcel.i18n import _
@@ -11,10 +12,25 @@ from spectrexcel.i18n import _
 WAVELENGTH_MIN = 190
 WAVELENGTH_MAX = 1100
 WAVELENGTH_COUNT = WAVELENGTH_MAX - WAVELENGTH_MIN + 1
+SPECTRUM_BYTES = WAVELENGTH_COUNT * 8
 
 
 class ParseError(Exception):
     pass
+
+
+def _any_within(sorted_positions: Sequence[int], start: int, end: int) -> bool:
+    """Whether any position satisfies ``start <= position < end``."""
+    index = bisect_left(sorted_positions, start)
+    return index < len(sorted_positions) and sorted_positions[index] < end
+
+
+def _read_spectra(contents: bytes, starts: list[int]) -> np.ndarray:
+    """Little-endian absorbances, one row per spectrum starting at each offset."""
+    spectra = np.empty((len(starts), WAVELENGTH_COUNT))
+    for row, start in enumerate(starts):
+        spectra[row] = np.frombuffer(contents, "<f8", WAVELENGTH_COUNT, start)
+    return spectra
 
 
 def parse_txt_file(filepath: Path, *, contents: bytes | None = None) -> pd.DataFrame:
@@ -44,12 +60,21 @@ def parse_txt_file(filepath: Path, *, contents: bytes | None = None) -> pd.DataF
     rows = [line.split() for line in lines[1:]]
     if "WL Result" not in columns or any(not row or len(row) > len(columns) for row in rows):
         raise ParseError(_("Unable to read file contents: invalid text table."))
+    padded = [row + [None] * (len(columns) - len(row)) for row in rows]
+    kept = [index for index, name in enumerate(columns) if name != "WL Result"]
     try:
+        # pd.to_numeric on each column's raw cells, as DataFrame.apply would
+        # call it, without building an intermediate frame and Series.
+        cells = list(zip(*padded))
         df = pd.DataFrame(
-            data=[row + [None] * (len(columns) - len(row)) for row in rows],
-            columns=columns,
+            {
+                position: pd.to_numeric(np.array(cells[index], dtype=object))
+                for position, index in enumerate(kept)
+            },
+            index=pd.RangeIndex(len(padded)),
         )
-        return df.drop("WL Result", axis=1).apply(pd.to_numeric)
+        df.columns = pd.Index([columns[index] for index in kept])
+        return df
     except ValueError as error:
         raise ParseError(
             _("Unable to read file contents: invalid text table.")
@@ -107,18 +132,20 @@ def parse_sd_file(filepath: Path, *, contents: bytes | None = None) -> pd.DataFr
         position = end_idx
 
     df = pd.DataFrame([[s] for s in out], columns=["#Sample"])
+    # Name regions are found left to right and never overlap, so their starts
+    # and ends are both sorted.
+    sample_starts = [start for start, _end in sample_regions]
+    sample_ends = [end for _start, end in sample_regions]
+    sample_start_by_end = dict(zip(sample_ends, sample_starts))
 
     def find_spectrum_header(marker: bytes, position: int) -> int:
         # Sample names may contain literal (AU), including its UTF-16 signature.
         header_idx = contents.find(marker, position)
         while header_idx != -1:
-            name_end = next(
-                (end for start, end in sample_regions if start <= header_idx < end),
-                None,
-            )
-            if name_end is None:
+            region = bisect_right(sample_starts, header_idx) - 1
+            if region < 0 or header_idx >= sample_ends[region]:
                 return header_idx
-            header_idx = contents.find(marker, name_end)
+            header_idx = contents.find(marker, sample_ends[region])
         return -1
 
     headers = {
@@ -135,13 +162,11 @@ def parse_sd_file(filepath: Path, *, contents: bytes | None = None) -> pd.DataFr
     # Legacy exports may put names after their spectrum payloads. This
     # detects an unlabeled next record swallowed by a truncated payload, without
     # interpreting arbitrary (AU) bytes inside absorbances as record headers.
-    spectrum_boundaries = set()
+    spectrum_boundaries = []
     record_end = len(contents)
-    record_size = spacing + WAVELENGTH_COUNT * 8
+    record_size = spacing + SPECTRUM_BYTES
     while record_end:
-        name_start = next(
-            (start for start, end in sample_regions if end == record_end), None
-        )
+        name_start = sample_start_by_end.get(record_end)
         if name_start is not None:
             record_end = name_start
             continue
@@ -150,38 +175,41 @@ def parse_sd_file(filepath: Path, *, contents: bytes | None = None) -> pd.DataFr
         record_start = record_end - record_size
         if not contents.startswith(header, record_start):
             break
-        spectrum_boundaries.add(record_start)
+        spectrum_boundaries.append(record_start)
         record_end = record_start
+    # Collected from the end of the file backwards.
+    spectrum_boundaries.reverse()
 
     position = 0
-    out = []
+    spectrum_starts = []
     while True:
         header_idx = find_spectrum_header(header, position)
         if header_idx == -1:
             break
 
         start_idx = header_idx + spacing
-        end_idx = start_idx + WAVELENGTH_COUNT * 8
-        if end_idx > len(contents) or any(
-            start_idx <= sample_start < end_idx for sample_start, _end in sample_regions
-        ) or any(
-            start_idx <= spectrum_start < end_idx for spectrum_start in spectrum_boundaries
+        end_idx = start_idx + SPECTRUM_BYTES
+        if (
+            end_idx > len(contents)
+            or _any_within(sample_starts, start_idx, end_idx)
+            or _any_within(spectrum_boundaries, start_idx, end_idx)
         ):
             raise ParseError(_("Unable to read file contents: truncated spectrum."))
 
-        out.append([val for val, in iter_unpack("<d", contents[start_idx:end_idx])])
+        spectrum_starts.append(start_idx)
         position = end_idx
 
     # Keep legacy label ordering; missing label entries must not discard
     # complete spectra. More labels than spectra still indicates missing data.
-    if not out or len(df) > len(out):
+    if not spectrum_starts or len(df) > len(spectrum_starts):
         raise ParseError(
             _("Unable to read file contents: sample and spectrum counts differ.")
         )
-    df = pd.concat(
-        [df, pd.DataFrame(out, columns=range(WAVELENGTH_MIN, WAVELENGTH_MAX + 1))],
-        axis=1,
+    spectra = pd.DataFrame(
+        _read_spectra(contents, spectrum_starts),
+        columns=range(WAVELENGTH_MIN, WAVELENGTH_MAX + 1),
     )
+    df = pd.concat([df, spectra], axis=1)
 
     for i in range(len(df)):
         if pd.isna(df.at[i, "#Sample"]) or df.at[i, "#Sample"] == "":
@@ -200,7 +228,7 @@ def parse_kd_file(filepath: Path, *, contents: bytes | None = None) -> pd.DataFr
         position = 0
         data_header = header["header"]
         spacing = header["spacing"]
-        chunk = WAVELENGTH_COUNT * 8
+        chunk = SPECTRUM_BYTES
 
         while True:
             header_idx = data.find(data_header, position)
@@ -221,21 +249,14 @@ def parse_kd_file(filepath: Path, *, contents: bytes | None = None) -> pd.DataFr
             )
         return float(struct.unpack_from("<d", data, data_start)[0])
 
-    def _parse_spectra(data, data_start: int) -> pd.Series:
-        data_end = data_start + WAVELENGTH_COUNT * 8
+    def _parse_spectra(data, data_start: int) -> int:
+        data_end = data_start + SPECTRUM_BYTES
         # Marker-shaped bytes may represent finite double absorbances; only
         # recognized time headers or complete metadata pairs delimit records.
-        if data_end > len(data) or any(
-            data_start <= position < data_end for position in record_positions
-        ):
+        if data_end > len(data) or _any_within(record_positions, data_start, data_end):
             raise ParseError(_("Unable to read file contents: truncated spectrum."))
-        absorbance_data = data[data_start:data_end]
-        absorbance_values = [
-            value for (value,) in struct.iter_unpack("<d", absorbance_data)
-        ]
-        return pd.Series(
-            absorbance_values, index=range(WAVELENGTH_MIN, WAVELENGTH_MAX + 1)
-        )
+        # Absorbances are decoded together once every record is validated.
+        return data_start
 
     if filepath.suffix.upper() != ".KD":
         raise ParseError(_("Invalid file extension"))
@@ -272,7 +293,7 @@ def parse_kd_file(filepath: Path, *, contents: bytes | None = None) -> pd.DataFr
     spectra_times, time_positions = _extract_data(
         contents, {"header": H[0], "spacing": H[1]}, _parse_spectratimes
     )
-    record_positions = set(time_positions)
+    boundaries = set(time_positions)
     position = contents.find(H[0])
     while position != -1:
         # A truncated compact record can make the fixed-size scanner skip the
@@ -281,27 +302,26 @@ def parse_kd_file(filepath: Path, *, contents: bytes | None = None) -> pd.DataFr
         after_time = position + H[1] + 8
         if any(
             contents.startswith(H[2], offset)
-            for offset in (after_time, after_time + WAVELENGTH_COUNT * 8)
+            for offset in (after_time, after_time + SPECTRUM_BYTES)
         ):
-            record_positions.add(position)
+            boundaries.add(position)
         position = contents.find(H[0], position + len(H[0]))
-    spectra_list, _spectrum_positions = _extract_data(
+    record_positions = sorted(boundaries)
+    spectrum_starts, _spectrum_positions = _extract_data(
         contents, {"header": H[2], "spacing": H[3]}, _parse_spectra
     )
-    if not spectra_times or not spectra_list:
+    if not spectra_times or not spectrum_starts:
         raise ParseError(_("Unable to read file contents: no spectra found."))
-    if len(spectra_times) != len(spectra_list):
+    if len(spectra_times) != len(spectrum_starts):
         raise ParseError(
             _("Unable to read file contents: time and spectrum counts differ.")
         )
 
-    df = pd.concat(spectra_list, axis=1)
-    df.index = pd.Index(
-        range(WAVELENGTH_MIN, WAVELENGTH_MAX + 1), name="Wavelength (nm)"
+    return pd.DataFrame(
+        _read_spectra(contents, spectrum_starts).T,
+        index=pd.Index(range(WAVELENGTH_MIN, WAVELENGTH_MAX + 1), name="Wavelength (nm)"),
+        columns=spectra_times,
     )
-    df.columns = spectra_times
-
-    return df
 
 
 def decode_string_with_fallback(byte_string: bytes, *, wide: bool = False) -> str:
